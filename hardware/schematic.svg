@@ -1,0 +1,434 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1600" height="1120" viewBox="0 0 1600 1120"
+     font-family="'Microsoft YaHei','PingFang SC',sans-serif">
+  <title>ESP32 空调红外遥控器 - 原理图 Rev.A</title>
+
+  <defs>
+    <style>
+      .bg{fill:#f7faf8}
+      .block{fill:#ffffff;stroke:#dfeae4;stroke-width:1.5}
+      .title{font-size:15px;font-weight:600;fill:#2f6f55}
+      .h1{font-size:24px;font-weight:600;fill:#1f2d27}
+      .subtitle{font-size:12.5px;fill:#7b8f86}
+      .box{fill:#ffffff;stroke:#2f9e6f;stroke-width:1.6}
+      .box2{fill:#fbfffd;stroke:#8fbfa9;stroke-width:1.2}
+      .ref{font-family:Consolas,monospace;font-size:12.5px;font-weight:700;fill:#1f2d27}
+      .val{font-size:11px;fill:#6f8478}
+      .pin{font-family:Consolas,monospace;font-size:11px;fill:#5a6b62}
+      .net{font-family:Consolas,monospace;font-size:12px;font-weight:700;fill:#1e7a52}
+      .pwr{font-family:Consolas,monospace;font-size:12px;font-weight:700;fill:#c2703f}
+      .note{font-size:11px;fill:#8a9b92}
+      .wire{fill:none;stroke:#4a6055;stroke-width:1.5;stroke-linecap:round}
+      .dot{fill:#4a6055}
+    </style>
+    <g id="gnd">
+      <path d="M0 0 V10 M-10 10 H10 M-6 14 H6 M-3 18 H3"
+            fill="none" stroke="#4a6055" stroke-width="1.5" stroke-linecap="round"/>
+    </g>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1600" height="1120"/>
+
+  <text class="h1" x="50" y="46">ESP32 空调红外遥控器 · 硬件原理图</text>
+  <text class="subtitle" x="50" y="72">Rev.A　|　Type-C 6P 5V 供电　|　双按键手动下载　|　DS3231 掉电走时　|　2 层板 65 × 45 mm</text>
+
+  <!-- ================= 1. USB TYPE-C 输入 ================= -->
+  <rect class="block" x="50" y="100" width="470" height="340" rx="14"/>
+  <text class="title" x="70" y="132">1 · USB Type-C 供电输入</text>
+
+  <rect class="box" x="70" y="160" width="150" height="180" rx="10"/>
+  <text class="ref" x="86" y="196">J1</text>
+  <text class="val" x="86" y="220">USB-C 6P 母座</text>
+  <text class="val" x="86" y="242">仅供电（无 USB 数据）</text>
+  <text class="pin" x="208" y="194" text-anchor="end">VBUS</text>
+  <text class="pin" x="208" y="234" text-anchor="end">GND</text>
+  <text class="pin" x="208" y="284" text-anchor="end">CC1</text>
+  <text class="pin" x="208" y="319" text-anchor="end">CC2</text>
+
+  <path class="wire" d="M220 190 H250"/>
+  <rect class="box2" x="250" y="178" width="70" height="24" rx="6"/>
+  <text class="ref" x="258" y="195">F1</text>
+  <text class="val" x="276" y="195">0.5A</text>
+  <path class="wire" d="M320 190 H500"/>
+  <text class="pwr" x="500" y="170" text-anchor="middle">+5V</text>
+  <path class="wire" d="M500 174 V190"/>
+
+  <path class="wire" d="M390 190 V225"/>
+  <rect class="box2" x="372" y="225" width="36" height="70" rx="6"/>
+  <text class="ref" x="390" y="250" text-anchor="middle">D1</text>
+  <text class="val" x="390" y="270" text-anchor="middle">TVS</text>
+  <use xlink:href="#gnd" x="390" y="295"/>
+
+  <path class="wire" d="M430 190 V225"/>
+  <rect class="box2" x="412" y="225" width="36" height="70" rx="6"/>
+  <text class="ref" x="430" y="250" text-anchor="middle">C1</text>
+  <text class="val" x="430" y="270" text-anchor="middle">10µF</text>
+  <use xlink:href="#gnd" x="430" y="295"/>
+
+  <path class="wire" d="M465 190 V225"/>
+  <rect class="box2" x="447" y="225" width="36" height="70" rx="6"/>
+  <text class="ref" x="465" y="250" text-anchor="middle">C2</text>
+  <text class="val" x="465" y="270" text-anchor="middle">100nF</text>
+  <use xlink:href="#gnd" x="465" y="295"/>
+
+  <circle class="dot" cx="390" cy="190" r="3"/>
+  <circle class="dot" cx="430" cy="190" r="3"/>
+  <circle class="dot" cx="465" cy="190" r="3"/>
+
+  <path class="wire" d="M220 230 H240 V260"/>
+  <use xlink:href="#gnd" x="240" y="260"/>
+
+  <path class="wire" d="M220 280 H260"/>
+  <rect class="box2" x="260" y="268" width="70" height="24" rx="6"/>
+  <text class="ref" x="268" y="285">R9</text>
+  <text class="val" x="294" y="285">5.1k</text>
+  <path class="wire" d="M330 280 H360 V300"/>
+  <use xlink:href="#gnd" x="360" y="300"/>
+
+  <path class="wire" d="M220 315 H260"/>
+  <rect class="box2" x="260" y="303" width="70" height="24" rx="6"/>
+  <text class="ref" x="266" y="320">R10</text>
+  <text class="val" x="296" y="320">5.1k</text>
+  <path class="wire" d="M330 315 H410 V335"/>
+  <use xlink:href="#gnd" x="410" y="335"/>
+
+  <text class="note" x="70" y="410">CC1 / CC2 各经 5.1k 下拉，识别为 USB-C 受电设备。</text>
+  <text class="note" x="70" y="428">F1 自恢复保险丝；D1 TVS 抑制插拔浪涌；C1/C2 输入储能。</text>
+
+  <!-- ================= 2. 3.3V LDO ================= -->
+  <rect class="block" x="560" y="100" width="340" height="240" rx="14"/>
+  <text class="title" x="580" y="132">2 · 3.3V 稳压</text>
+
+  <rect class="box" x="620" y="150" width="160" height="120" rx="10"/>
+  <text class="ref" x="636" y="182">U1</text>
+  <text class="val" x="636" y="206">AMS1117-3.3</text>
+  <text class="val" x="636" y="228">SOT-223 / 1A</text>
+  <text class="pin" x="614" y="184" text-anchor="end">VIN</text>
+  <text class="pin" x="786" y="184">VOUT</text>
+  <text class="pin" x="700" y="264" text-anchor="middle">GND</text>
+
+  <path class="wire" d="M620 190 H578"/>
+  <text class="pwr" x="578" y="168" text-anchor="middle">+5V</text>
+  <path class="wire" d="M578 172 V190"/>
+
+  <circle class="dot" cx="600" cy="190" r="3"/>
+  <path class="wire" d="M600 190 V225"/>
+  <rect class="box2" x="583" y="225" width="34" height="60" rx="6"/>
+  <text class="ref" x="600" y="249" text-anchor="middle">C3</text>
+  <text class="val" x="600" y="267" text-anchor="middle">10µF</text>
+  <use xlink:href="#gnd" x="600" y="285"/>
+
+  <path class="wire" d="M780 190 H880"/>
+  <text class="pwr" x="880" y="170" text-anchor="middle">+3V3</text>
+  <path class="wire" d="M880 174 V190"/>
+
+  <circle class="dot" cx="820" cy="190" r="3"/>
+  <path class="wire" d="M820 190 V225"/>
+  <rect class="box2" x="803" y="225" width="34" height="60" rx="6"/>
+  <text class="ref" x="820" y="249" text-anchor="middle">C4</text>
+  <text class="val" x="820" y="267" text-anchor="middle">22µF</text>
+  <use xlink:href="#gnd" x="820" y="285"/>
+
+  <circle class="dot" cx="860" cy="190" r="3"/>
+  <path class="wire" d="M860 190 V225"/>
+  <rect class="box2" x="843" y="225" width="34" height="60" rx="6"/>
+  <text class="ref" x="860" y="249" text-anchor="middle">C5</text>
+  <text class="val" x="860" y="267" text-anchor="middle">100nF</text>
+  <use xlink:href="#gnd" x="860" y="285"/>
+
+  <path class="wire" d="M700 270 V300"/>
+  <use xlink:href="#gnd" x="700" y="300"/>
+
+  <text class="note" x="580" y="326">C4 用低 ESR 22µF 陶瓷电容。</text>
+
+  <!-- ================= 7. DS3231 ================= -->
+  <rect class="block" x="940" y="80" width="620" height="360" rx="14"/>
+  <text class="title" x="960" y="112">7 · DS3231 掉电走时时钟</text>
+
+  <rect class="box" x="1080" y="150" width="180" height="180" rx="10"/>
+  <text class="ref" x="1130" y="186">U3</text>
+  <text class="val" x="1130" y="208">DS3231MZ+</text>
+  <text class="val" x="1130" y="228">SOIC-8 · 内置晶振</text>
+  <text class="pin" x="1090" y="184">VCC</text>
+  <text class="pin" x="1090" y="254">VBAT</text>
+  <text class="pin" x="1252" y="194" text-anchor="end">SDA</text>
+  <text class="pin" x="1252" y="239" text-anchor="end">SCL</text>
+  <text class="pin" x="1252" y="294" text-anchor="end">INT/SQW</text>
+  <text class="pin" x="1170" y="322" text-anchor="middle">GND</text>
+
+  <path class="wire" d="M1080 180 H1020"/>
+  <text class="pwr" x="1020" y="160" text-anchor="middle">+3V3</text>
+  <path class="wire" d="M1020 164 V180"/>
+
+  <path class="wire" d="M1080 250 H990 V290"/>
+  <rect class="box2" x="968" y="290" width="44" height="50" rx="6"/>
+  <text class="ref" x="990" y="312" text-anchor="middle">BT1</text>
+  <text class="val" x="990" y="330" text-anchor="middle">CR1220</text>
+  <use xlink:href="#gnd" x="990" y="340"/>
+
+  <path class="wire" d="M1170 330 V352"/>
+  <use xlink:href="#gnd" x="1170" y="352"/>
+
+  <text class="pwr" x="1052" y="330" text-anchor="middle">+3V3</text>
+  <path class="wire" d="M1052 334 V345"/>
+  <rect class="box2" x="1035" y="345" width="34" height="50" rx="6"/>
+  <text class="ref" x="1052" y="367" text-anchor="middle">C7</text>
+  <text class="val" x="1052" y="384" text-anchor="middle">100nF</text>
+  <use xlink:href="#gnd" x="1052" y="395"/>
+
+  <path class="wire" d="M1260 190 H1390"/>
+  <text class="net" x="1395" y="184">SDA</text>
+  <circle class="dot" cx="1330" cy="190" r="3"/>
+  <path class="wire" d="M1330 190 V175"/>
+  <rect class="box2" x="1313" y="115" width="34" height="60" rx="6"/>
+  <text class="ref" x="1330" y="139" text-anchor="middle">R3</text>
+  <text class="val" x="1330" y="157" text-anchor="middle">4.7k</text>
+  <text class="pwr" x="1330" y="105" text-anchor="middle">+3V3</text>
+
+  <path class="wire" d="M1260 235 H1540"/>
+  <text class="net" x="1440" y="229">SCL</text>
+  <circle class="dot" cx="1500" cy="235" r="3"/>
+  <path class="wire" d="M1500 235 V225"/>
+  <rect class="box2" x="1483" y="165" width="34" height="60" rx="6"/>
+  <text class="ref" x="1500" y="189" text-anchor="middle">R4</text>
+  <text class="val" x="1500" y="207" text-anchor="middle">4.7k</text>
+  <text class="pwr" x="1500" y="155" text-anchor="middle">+3V3</text>
+
+  <path class="wire" d="M1260 290 H1292"/>
+  <path d="M1296 286 L1304 294 M1304 286 L1296 294" stroke="#c2703f" stroke-width="1.5"/>
+  <text class="note" x="1310" y="294">NC</text>
+
+  <text class="note" x="960" y="420">SDA→GPIO21，SCL→GPIO22，4.7k 上拉；VBAT 接 CR1220。</text>
+
+  <!-- ================= 3. ESP32 主控 ================= -->
+  <rect class="block" x="50" y="470" width="650" height="330" rx="14"/>
+  <text class="title" x="70" y="502">3 · ESP32 主控（含复位、BOOT 上下拉与去耦）</text>
+
+  <rect class="box" x="170" y="520" width="270" height="220" rx="10"/>
+  <text class="ref" x="232" y="556">U2</text>
+  <text class="val" x="232" y="580">ESP32-WROOM-32E</text>
+  <text class="val" x="232" y="600">4MB Flash · PCB 天线</text>
+
+  <text class="pin" x="182" y="554">3V3</text>
+  <text class="pin" x="182" y="589">EN</text>
+  <text class="pin" x="182" y="624">TXD0</text>
+  <text class="pin" x="182" y="659">RXD0</text>
+  <text class="pin" x="182" y="694">IO0</text>
+
+  <text class="pin" x="428" y="554" text-anchor="end">IO4</text>
+  <text class="pin" x="428" y="589" text-anchor="end">IO14</text>
+  <text class="pin" x="428" y="624" text-anchor="end">IO21</text>
+  <text class="pin" x="428" y="659" text-anchor="end">IO22</text>
+  <text class="pin" x="428" y="694" text-anchor="end">IO27</text>
+  <text class="pin" x="305" y="732" text-anchor="middle">GND</text>
+
+  <path class="wire" d="M170 550 H120"/>
+  <text class="pwr" x="120" y="530" text-anchor="middle">+3V3</text>
+  <path class="wire" d="M120 534 V550"/>
+
+  <path class="wire" d="M170 585 H60"/>
+  <text class="net" x="64" y="579">EN</text>
+
+  <path class="wire" d="M170 620 H60"/>
+  <text class="net" x="64" y="614">TXD0</text>
+
+  <path class="wire" d="M170 655 H60"/>
+  <text class="net" x="64" y="649">RXD0</text>
+
+  <path class="wire" d="M170 690 H110 V705"/>
+  <text class="net" x="128" y="684">IO0</text>
+  <rect class="box2" x="93" y="705" width="34" height="55" rx="6"/>
+  <text class="ref" x="110" y="727" text-anchor="middle">R2</text>
+  <text class="val" x="110" y="745" text-anchor="middle">10k</text>
+  <path class="wire" d="M110 760 V772"/>
+  <text class="pwr" x="110" y="786" text-anchor="middle">+3V3</text>
+
+  <path class="wire" d="M440 550 H500"/>
+  <text class="net" x="505" y="544">IO4</text>
+  <path class="wire" d="M440 585 H500"/>
+  <text class="net" x="505" y="579">IO14</text>
+  <path class="wire" d="M440 620 H500"/>
+  <text class="net" x="505" y="614">SDA</text>
+  <path class="wire" d="M440 655 H500"/>
+  <text class="net" x="505" y="649">SCL</text>
+  <path class="wire" d="M440 690 H500"/>
+  <text class="net" x="505" y="684">IO27</text>
+
+  <path class="wire" d="M305 740 V765"/>
+  <use xlink:href="#gnd" x="305" y="765"/>
+
+  <!-- 去耦 -->
+  <text class="pwr" x="580" y="530" text-anchor="middle">+3V3</text>
+  <path class="wire" d="M580 534 V545"/>
+  <rect class="box2" x="563" y="545" width="34" height="55" rx="6"/>
+  <text class="ref" x="580" y="567" text-anchor="middle">C10</text>
+  <text class="val" x="580" y="585" text-anchor="middle">10µF</text>
+  <use xlink:href="#gnd" x="580" y="600"/>
+
+  <text class="pwr" x="635" y="530" text-anchor="middle">+3V3</text>
+  <path class="wire" d="M635 534 V545"/>
+  <rect class="box2" x="618" y="545" width="34" height="55" rx="6"/>
+  <text class="ref" x="635" y="567" text-anchor="middle">C11</text>
+  <text class="val" x="635" y="585" text-anchor="middle">100nF</text>
+  <use xlink:href="#gnd" x="635" y="600"/>
+
+  <!-- EN 复位网络 -->
+  <text class="net" x="505" y="719" text-anchor="end">EN</text>
+  <path class="wire" d="M510 715 H560"/>
+  <rect class="box2" x="543" y="660" width="34" height="55" rx="6"/>
+  <text class="ref" x="560" y="682" text-anchor="middle">R1</text>
+  <text class="val" x="560" y="700" text-anchor="middle">10k</text>
+  <text class="pwr" x="560" y="650" text-anchor="middle">+3V3</text>
+  <path class="wire" d="M560 654 V660"/>
+
+  <path class="wire" d="M560 715 H620"/>
+  <rect class="box2" x="603" y="715" width="34" height="60" rx="6"/>
+  <text class="ref" x="620" y="738" text-anchor="middle">C6</text>
+  <text class="val" x="620" y="756" text-anchor="middle">1µF</text>
+  <use xlink:href="#gnd" x="620" y="775"/>
+
+  <text class="note" x="250" y="790">C10/C11 紧靠模块 3V3 与 GND 引脚；SW1/SW2 见第 4 区。</text>
+
+  <!-- ================= 5. 红外发射 ================= -->
+  <rect class="block" x="660" y="420" width="430" height="380" rx="14"/>
+  <text class="title" x="680" y="452">5 · 红外发射（38kHz 载波）</text>
+
+  <text class="pwr" x="900" y="462" text-anchor="middle">+5V</text>
+  <path class="wire" d="M900 466 V480"/>
+  <rect class="box2" x="883" y="480" width="34" height="60" rx="6"/>
+  <text class="ref" x="900" y="504" text-anchor="middle">R7</text>
+  <text class="val" x="900" y="522" text-anchor="middle">15Ω</text>
+  <path class="wire" d="M900 540 V555"/>
+
+  <rect class="box2" x="878" y="555" width="44" height="60" rx="6"/>
+  <text class="ref" x="900" y="579" text-anchor="middle">D2</text>
+  <text class="val" x="900" y="597" text-anchor="middle">940nm</text>
+  <path class="wire" d="M900 615 V640"/>
+
+  <rect class="box" x="860" y="640" width="80" height="80" rx="10"/>
+  <text class="ref" x="902" y="670" text-anchor="middle">Q1</text>
+  <text class="val" x="902" y="690" text-anchor="middle">S8050</text>
+  <text class="pin" x="866" y="684">B</text>
+  <text class="pin" x="896" y="656">C</text>
+  <text class="pin" x="896" y="710">E</text>
+
+  <path class="wire" d="M900 720 V745"/>
+  <use xlink:href="#gnd" x="900" y="745"/>
+
+  <path class="wire" d="M830 680 H860"/>
+  <rect class="box2" x="760" y="668" width="70" height="24" rx="6"/>
+  <text class="ref" x="768" y="685">R6</text>
+  <text class="val" x="798" y="685">1k</text>
+  <path class="wire" d="M700 680 H760"/>
+  <text class="net" x="692" y="674" text-anchor="end">IO4</text>
+
+  <text class="pwr" x="1010" y="462" text-anchor="middle">+5V</text>
+  <path class="wire" d="M1010 466 V480"/>
+  <rect class="box2" x="993" y="480" width="34" height="55" rx="6"/>
+  <text class="ref" x="1010" y="503" text-anchor="middle">C9</text>
+  <text class="val" x="1010" y="521" text-anchor="middle">22µF</text>
+  <use xlink:href="#gnd" x="1010" y="535"/>
+
+  <text class="note" x="680" y="770">IR LED 峰值 220mA，平均约 70mA。</text>
+
+  <!-- ================= 6. 红外接收 ================= -->
+  <rect class="block" x="1120" y="420" width="440" height="380" rx="14"/>
+  <text class="title" x="1140" y="452">6 · 红外接收（38kHz 解调）</text>
+
+  <text class="pwr" x="1230" y="470" text-anchor="middle">+3V3</text>
+  <path class="wire" d="M1230 474 V480"/>
+  <rect class="box2" x="1213" y="480" width="34" height="60" rx="6"/>
+  <text class="ref" x="1230" y="504" text-anchor="middle">R5</text>
+  <text class="val" x="1230" y="522" text-anchor="middle">100Ω</text>
+  <path class="wire" d="M1230 540 V570"/>
+
+  <circle class="dot" cx="1230" cy="555" r="3"/>
+  <path class="wire" d="M1230 555 H1150 V565"/>
+  <rect class="box2" x="1133" y="565" width="34" height="55" rx="6"/>
+  <text class="ref" x="1150" y="588" text-anchor="middle">C8</text>
+  <text class="val" x="1150" y="606" text-anchor="middle">4.7µF</text>
+  <use xlink:href="#gnd" x="1150" y="620"/>
+
+  <rect class="box" x="1170" y="570" width="170" height="120" rx="10"/>
+  <text class="ref" x="1186" y="604">U4</text>
+  <text class="val" x="1186" y="626">TSOP4838</text>
+  <text class="pin" x="1236" y="586">VS</text>
+  <text class="pin" x="1290" y="684" text-anchor="middle">GND</text>
+  <text class="pin" x="1330" y="634" text-anchor="end">OUT</text>
+
+  <path class="wire" d="M1290 690 V715"/>
+  <use xlink:href="#gnd" x="1290" y="715"/>
+
+  <path class="wire" d="M1340 630 H1420"/>
+  <text class="net" x="1425" y="624">IO14</text>
+
+  <text class="note" x="1140" y="745">接收头正对面板开孔，远离 LDO 与 5V 走线。</text>
+
+  <!-- ================= 4. 按键 ================= -->
+  <rect class="block" x="50" y="820" width="420" height="240" rx="14"/>
+  <text class="title" x="70" y="852">4 · 手动下载按键</text>
+
+  <rect class="box2" x="120" y="880" width="130" height="45" rx="8"/>
+  <text class="ref" x="136" y="908">SW1 / RST</text>
+  <path class="wire" d="M250 902 H300"/>
+  <text class="net" x="305" y="896">EN</text>
+  <path class="wire" d="M120 902 H100 V950"/>
+  <use xlink:href="#gnd" x="100" y="950"/>
+
+  <rect class="box2" x="120" y="975" width="130" height="45" rx="8"/>
+  <text class="ref" x="132" y="1003">SW2 / BOOT</text>
+  <path class="wire" d="M250 997 H300"/>
+  <text class="net" x="305" y="991">IO0</text>
+  <path class="wire" d="M120 997 H80 V1040"/>
+  <use xlink:href="#gnd" x="80" y="1040"/>
+
+  <text class="note" x="270" y="950">C255803 卧贴侧按 7.6×3.5mm</text>
+  <text class="note" x="270" y="968">下载 BOOT→RST；长按 5s</text>
+  <text class="note" x="270" y="986">4 脚桥接关系需实测确认</text>
+
+  <!-- ================= 8. 状态灯 ================= -->
+  <rect class="block" x="500" y="820" width="300" height="240" rx="14"/>
+  <text class="title" x="520" y="852">8 · 状态指示灯</text>
+
+  <text class="net" x="520" y="894">IO27</text>
+  <path class="wire" d="M550 900 H590"/>
+  <rect class="box2" x="590" y="888" width="70" height="24" rx="6"/>
+  <text class="ref" x="598" y="905">R8</text>
+  <text class="val" x="628" y="905">1k</text>
+  <path class="wire" d="M660 900 H690"/>
+  <rect class="box2" x="690" y="882" width="70" height="36" rx="6"/>
+  <text class="ref" x="700" y="906">LED1</text>
+  <path class="wire" d="M760 900 H780 V960"/>
+  <use xlink:href="#gnd" x="780" y="960"/>
+
+  <text class="note" x="520" y="1000">热点开启常亮；关闭熄灭；</text>
+  <text class="note" x="520" y="1020">红外学习期间 5Hz 闪烁。</text>
+
+  <!-- ================= 9. 下载接口 ================= -->
+  <rect class="block" x="830" y="820" width="350" height="240" rx="14"/>
+  <text class="title" x="850" y="852">9 · 串口下载接口</text>
+
+  <rect class="box" x="900" y="880" width="100" height="130" rx="10"/>
+  <text class="ref" x="980" y="910" text-anchor="end">J2</text>
+  <text class="val" x="980" y="932" text-anchor="end">1×4 排针</text>
+
+  <path class="wire" d="M900 910 H870"/>
+  <text class="pwr" x="874" y="904">+3V3</text>
+  <path class="wire" d="M900 940 H870"/>
+  <text class="net" x="874" y="934">TXD0</text>
+  <path class="wire" d="M900 970 H870"/>
+  <text class="net" x="874" y="964">RXD0</text>
+  <path class="wire" d="M900 1000 H875 V1020"/>
+  <use xlink:href="#gnd" x="875" y="1020"/>
+
+  <text class="note" x="850" y="1048">外接 3.3V USB-TTL：TX↔RX 交叉，共地。</text>
+
+  <!-- 图框信息 -->
+  <line x1="1220" y1="940" x2="1560" y2="940" stroke="#dfeae4"/>
+  <line x1="1220" y1="940" x2="1220" y2="1060" stroke="#dfeae4"/>
+  <text class="val" x="1236" y="966">项目：ESP32 空调红外遥控器</text>
+  <text class="val" x="1236" y="990">图纸：原理图 Rev.A</text>
+  <text class="val" x="1236" y="1014">板卡：65 × 45 mm / 2 层 / 1.6mm</text>
+  <text class="val" x="1236" y="1038">供电：USB-C 6P 5V / 峰值约 0.6A</text>
+</svg>

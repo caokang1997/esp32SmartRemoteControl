@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP32 空调红外遥控器 · 硬件设计说明</title>
+<style>
+  :root{
+    --bg:#f4f8f5; --card:#ffffff; --line:#e2ece6;
+    --primary:#2f9e6f; --deep:#226f50; --soft:#e8f5ee;
+    --text:#1f2d27; --muted:#75897f; --warn:#c2703f;
+    --radius:16px; --shadow:0 10px 28px rgba(35,83,61,.07);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(1100px 420px at 50% -160px,#e3f3ea 0%,var(--bg) 60%);
+    color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:14.5px; line-height:1.65; padding:32px 20px 64px;
+  }
+  .wrap{max-width:1120px;margin:0 auto}
+  header{margin-bottom:22px}
+  h1{margin:0 0 8px;font-size:26px;font-weight:650;letter-spacing:.3px}
+  .sub{color:var(--muted);font-size:13px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .chip{
+    background:#fff;border:1px solid var(--line);border-radius:999px;
+    padding:5px 13px;font-size:12px;color:var(--deep);font-weight:600;
+  }
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:22px 24px;margin-bottom:18px;
+  }
+  h2{margin:0 0 6px;font-size:17px;font-weight:650}
+  h3{margin:20px 0 6px;font-size:14px;font-weight:650;color:var(--deep)}
+  p{margin:8px 0;color:#33463d}
+  .hint{font-size:12.5px;color:var(--muted)}
+  ul{margin:8px 0 0;padding-left:20px}
+  li{margin:5px 0;color:#33463d}
+  code{
+    font-family:Consolas,monospace;background:var(--soft);color:var(--deep);
+    padding:1px 6px;border-radius:6px;font-size:12.5px;
+  }
+  table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+  th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+  th{background:#f7fbf9;color:var(--deep);font-weight:650;white-space:nowrap}
+  tr:last-child td{border-bottom:none}
+  td.mono,th.mono{font-family:Consolas,monospace;font-size:12.5px}
+  .scroll{overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fff;margin-top:14px}
+  .scroll img{display:block;min-width:1000px;width:100%;height:auto}
+  .figure{margin-top:14px}
+  .figure .cap{font-size:12px;color:var(--muted);margin-top:8px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:14px}
+  .box{background:#f9fcfa;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .box b{display:block;font-size:13px;color:var(--deep);margin-bottom:4px}
+  .box span{font-size:12.5px;color:#4a5c53}
+  .tag{display:inline-block;background:var(--soft);color:var(--deep);
+       border-radius:8px;padding:2px 9px;font-size:12px;font-weight:600}
+  .warn{color:var(--warn);font-weight:600}
+  footer{text-align:center;color:#93a69b;font-size:12px;margin-top:22px;line-height:1.9}
+  a{color:var(--deep)}
+  @media print{
+    body{background:#fff;padding:0}
+    .card{box-shadow:none;break-inside:avoid}
+    .scroll{overflow:visible}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>ESP32 空调红外遥控器 · 硬件设计说明</h1>
+  <div class="sub">Rev.A　·　ESP-WROOM-32E + DS3231 + 38kHz 红外收发　·　Type-C 6P 供电　·　双按键手动下载</div>
+  <div class="chips">
+    <span class="chip">65 × 45 mm / 2 层</span>
+    <span class="chip">USB-C 5V 输入</span>
+    <span class="chip">峰值 ≤ 0.6A</span>
+    <span class="chip">BOOT 长按 5s 切换热点</span>
+    <span class="chip">CR1220 掉电走时</span>
+  </div>
+</header>
+
+<section class="card">
+  <h2>1. 方案概述</h2>
+  <p>整机由 Type-C 6P 接口取 5V 供电，经自恢复保险丝与 TVS 保护后分为两路：一路供红外 LED 脉冲驱动，另一路经 AMS1117-3.3 降压给 ESP32 模组、DS3231 与红外接收头。</p>
+  <p>ESP32 运行配置页面热点，手机连接后可学习开/关两路红外码、同步时间、配置定时；DS3231 由 CR1220 供电，主电源断开后继续走时。板载 RST / BOOT 两个按键用于手动进入下载模式，运行期间长按 BOOT 5 秒可关闭或重新开启热点。</p>
+
+  <div class="grid">
+    <div class="box"><b>主控</b><span>ESP32-WROOM-32E，4MB Flash，PCB 天线；RMT 外设负责红外收发的精确时序。</span></div>
+    <div class="box"><b>供电</b><span>USB-C 6P + CC 5.1k 下拉 + 0.5A PPTC + SMAJ5.0A TVS；AMS1117-3.3 输出 3.3V。</span></div>
+    <div class="box"><b>时钟</b><span>DS3231MZ+（内置晶振，±5ppm）+ CR1220，I2C 上拉 4.7k。</span></div>
+    <div class="box"><b>人机</b><span>RST / BOOT 两个 C255803 卧贴侧按按键（贴板边、按键面朝外）；GPIO27 状态灯；1×4 UART 排针。</span></div>
+  </div>
+
+  <h3>系统框图</h3>
+  <svg viewBox="0 0 1040 250" width="100%" height="auto" font-family="'Microsoft YaHei',sans-serif">
+    <defs>
+      <style>
+        .b{fill:#ffffff;stroke:#8fbfa9;stroke-width:1.6;rx:10}
+        .b2{fill:#e8f5ee;stroke:#2f9e6f;stroke-width:1.8;rx:10}
+        .t{font-size:12.5px;fill:#1f2d27;font-weight:600}
+        .s{font-size:10.5px;fill:#75897f}
+        .l{stroke:#5c7a6b;stroke-width:1.4;fill:none}
+        .lt{font-size:10px;fill:#75897f}
+      </style>
+    </defs>
+    <rect class="b" x="14" y="86" width="132" height="62"/>
+    <text class="t" x="80" y="112" text-anchor="middle">USB-C 6P</text>
+    <text class="s" x="80" y="131" text-anchor="middle">5V 供电 / CC 5.1k</text>
+
+    <rect class="b" x="182" y="86" width="132" height="62"/>
+    <text class="t" x="248" y="112" text-anchor="middle">保护 + LDO</text>
+    <text class="s" x="248" y="131" text-anchor="middle">PPTC / TVS / 3.3V</text>
+
+    <rect class="b2" x="350" y="70" width="190" height="94"/>
+    <text class="t" x="445" y="102" text-anchor="middle">ESP32-WROOM-32E</text>
+    <text class="s" x="445" y="122" text-anchor="middle">Wi-Fi AP · 配置页面</text>
+    <text class="s" x="445" y="140" text-anchor="middle">RMT 红外收发 · 定时任务</text>
+
+    <rect class="b" x="586" y="18" width="150" height="56"/>
+    <text class="t" x="661" y="42" text-anchor="middle">红外接收头</text>
+    <text class="s" x="661" y="60" text-anchor="middle">TSOP4838 · GPIO14</text>
+
+    <rect class="b" x="586" y="96" width="150" height="56"/>
+    <text class="t" x="661" y="120" text-anchor="middle">红外发射</text>
+    <text class="s" x="661" y="138" text-anchor="middle">S8050 + 940nm · GPIO4</text>
+
+    <rect class="b" x="586" y="174" width="150" height="56"/>
+    <text class="t" x="661" y="198" text-anchor="middle">DS3231 + CR1220</text>
+    <text class="s" x="661" y="216" text-anchor="middle">I2C · GPIO21/22</text>
+
+    <rect class="b" x="790" y="18" width="150" height="56"/>
+    <text class="t" x="865" y="42" text-anchor="middle">RST / BOOT 按键</text>
+    <text class="s" x="865" y="60" text-anchor="middle">手动下载 · 长按切热点</text>
+
+    <rect class="b" x="790" y="96" width="150" height="56"/>
+    <text class="t" x="865" y="120" text-anchor="middle">状态灯 LED1</text>
+    <text class="s" x="865" y="138" text-anchor="middle">GPIO27</text>
+
+    <rect class="b" x="790" y="174" width="150" height="56"/>
+    <text class="t" x="865" y="198" text-anchor="middle">UART 排针 J2</text>
+    <text class="s" x="865" y="216" text-anchor="middle">3V3 / TX / RX / GND</text>
+
+    <path class="l" d="M146 117 H182"/>
+    <path class="l" d="M314 117 H350"/>
+    <path class="l" d="M540 46 H560 V46 H586"/>
+    <path class="l" d="M540 124 H586"/>
+    <path class="l" d="M540 202 H560 V202 H586"/>
+    <path class="l" d="M790 46 H760 V46 H736"/>
+    <path class="l" d="M790 124 H736"/>
+    <path class="l" d="M790 202 H760 V202 H736"/>
+    <text class="lt" x="158" y="110">5V</text>
+    <text class="lt" x="322" y="110">3V3</text>
+  </svg>
+</section>
+
+<section class="card">
+  <h2>2. 原理图</h2>
+  <p class="hint">完整原理图（分区标注）：USB-C 输入、3.3V 稳压、ESP32 主控、下载按键、红外发射与接收、DS3231、状态灯、串口。</p>
+  <div class="scroll figure">
+    <a href="schematic.svg" target="_blank"><img src="schematic.svg" alt="原理图"></a>
+    <div class="cap" style="padding:0 12px 12px">点击图片可查看原图</div>
+  </div>
+  <p class="hint">说明：U3 为 DS3231MZ+（SO-8，内置晶振），引脚号按 DS3231M 数据手册标注；若改用 DS3231SN（SO-16），需外接 32.768kHz 晶振（X1/X2）。Type-C 6P 母座不同厂家丝印略有差异，请以实物引脚定义为准，VBUS 两脚并联。U2 引脚号按乐鑫 ESP32-WROOM-32E 数据手册修订（3V3=2、EN=3、IO0=25、IO4=26、IO14=13、IO21=33、IO22=36、IO27=12、TXD0=35、RXD0=34、GND=1/15/38/39）。SW1/SW2 采用 C255803 四焊盘卧贴侧按，内部桥接关系须用万用表实测确认后再定 PCB 焊盘连接。</p>
+</section>
+
+<section class="card">
+  <h2>3. 引脚分配（与固件一致）</h2>
+  <table>
+    <thead><tr><th>信号</th><th class="mono">ESP32 引脚</th><th>硬件连接</th><th>固件模块</th></tr></thead>
+    <tbody>
+      <tr><td>红外发射</td><td class="mono">GPIO4（Pin26）</td><td>R6 1k → Q1 S8050 → IR LED D2（R7 15Ω 到 5V）</td><td><code>ir_remote</code> RMT TX，38kHz 载波</td></tr>
+      <tr><td>红外接收</td><td class="mono">GPIO14（Pin13）</td><td>TSOP4838 OUT</td><td><code>ir_remote</code> RMT RX，学习电平序列</td></tr>
+      <tr><td>I2C SDA</td><td class="mono">GPIO21（Pin33）</td><td>DS3231 SDA + 4.7k 上拉</td><td><code>rtc_ds3231</code></td></tr>
+      <tr><td>I2C SCL</td><td class="mono">GPIO22（Pin36）</td><td>DS3231 SCL + 4.7k 上拉</td><td><code>rtc_ds3231</code></td></tr>
+      <tr><td>BOOT 按键</td><td class="mono">GPIO0（Pin25）</td><td>SW2 → GND，R2 10k 上拉</td><td><code>button_monitor</code> 长按 5s 切换热点</td></tr>
+      <tr><td>复位按键</td><td class="mono">EN（Pin3）</td><td>SW1 → GND，R1 10k 上拉 + C6 1µF</td><td>硬件复位</td></tr>
+      <tr><td>状态灯</td><td class="mono">GPIO27（Pin12）</td><td>R8 1k → LED1 → GND</td><td><code>status_led</code></td></tr>
+      <tr><td>串口下载</td><td class="mono">GPIO1/TXD0（Pin35）、GPIO3/RXD0（Pin34）</td><td>J2：3V3 / TX / RX / GND</td><td>日志输出与烧录</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>4. 电源与红外驱动计算</h2>
+  <h3>电源预算</h3>
+  <table>
+    <thead><tr><th>负载</th><th>电压</th><th>典型电流</th><th>峰值</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>ESP32 Wi-Fi AP</td><td>3.3V</td><td>≈ 120mA</td><td>≈ 300mA</td><td>射频发射瞬间</td></tr>
+      <tr><td>红外 LED 回路</td><td>5V</td><td>≈ 70mA</td><td>≈ 220mA</td><td>38kHz、33% 占空比</td></tr>
+      <tr><td>DS3231</td><td>3.3V</td><td>≈ 0.2mA</td><td>—</td><td>VBAT 由纽扣电池供电</td></tr>
+      <tr><td>状态灯 / 其他</td><td>3.3V</td><td>≈ 4mA</td><td>—</td><td>LED 约 3mA</td></tr>
+      <tr><td>AMS1117 静态</td><td>5V</td><td>≈ 5mA</td><td>—</td><td>—</td></tr>
+      <tr><td><b>5V 输入合计</b></td><td>5V</td><td><b>≈ 0.25A</b></td><td><b>≈ 0.6A</b></td><td>建议 5V/1A 适配器</td></tr>
+    </tbody>
+  </table>
+  <h3>红外 LED 限流</h3>
+  <p><code>R7 = (5V − VF 1.5V − VCE 0.2V) / 220mA ≈ 15Ω</code>。脉冲工况平均功耗约 0.07W，选 1206 封装（0.25W）留足余量；R6 = 1kΩ，基极电流约 2.6mA，S8050 的 hFE ≥ 100，足以驱动 220mA。</p>
+  <p class="hint">若实测遥控距离不足，可将 R7 降至 10Ω（峰值约 330mA，注意 5V 适配器能力）或改用两只红外 LED 并联（各自串 22Ω）。</p>
+</section>
+
+<section class="card">
+  <h2>5. PCB 布局与布线</h2>
+  <div class="scroll figure">
+    <a href="layout.svg" target="_blank"><img src="layout.svg" alt="PCB 布局方案"></a>
+    <div class="cap" style="padding:0 12px 12px">正面布局方案（比例 15px/mm），点击可查看原图</div>
+  </div>
+
+  <h3>关键约束</h3>
+  <table>
+    <thead><tr><th>项目</th><th>要求</th></tr></thead>
+    <tbody>
+      <tr><td>天线净空</td><td>模组天线端贴板边；正下方及前方 15mm 内所有层禁止铺铜、走线、放置器件，外壳此处避免金属。</td></tr>
+      <tr><td>电源走线</td><td>5V / 3V3 主干 ≥ 0.8mm；LDO 输入输出电容紧贴引脚；AMS1117 散热铜皮 ≥ 100mm²。</td></tr>
+      <tr><td>红外脉冲</td><td>IR LED 回路走线 ≥ 1.0mm，尽量短；与接收头保持 ≥ 5mm，避免平行长距离走线。</td></tr>
+      <tr><td>地平面</td><td>底层整片 GND，顶层空白处铺地，缝合过孔间距 ≤ 5mm；接收头、RTC 地单独汇聚到主地。</td></tr>
+      <tr><td>I2C</td><td>SDA/SCL 走线短、等长，上拉电阻靠近 U3；远离 IR LED 脉冲走线。</td></tr>
+      <tr><td>机械</td><td>Type-C、SW1/SW2、IR 器件贴板边；4 × M2.5 安装孔；电池座 Ø12mm（CR1220），下方禁止走线并开阻焊隔离。</td></tr>
+      <tr><td>工艺</td><td>FR-4、2 层、1.6mm、1oz 铜、沉金；最小线宽/间距 6/6mil；过孔 0.3/0.6mm。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>6. 按键与固件行为</h2>
+  <table>
+    <thead><tr><th>操作</th><th>硬件动作</th><th>固件行为 / 指示灯</th></tr></thead>
+    <tbody>
+      <tr><td>上电</td><td>—</td><td>热点默认开启，LED 常亮；时间从 DS3231 恢复</td></tr>
+      <tr><td>长按 BOOT ≥ 5s</td><td>GPIO0 拉低</td><td>关闭热点与 HTTP 服务，LED 熄灭；走时与定时任务继续运行</td></tr>
+      <tr><td>再次长按 BOOT ≥ 5s</td><td>GPIO0 拉低</td><td>重新开启热点与配置页面，LED 常亮（无需重启）</td></tr>
+      <tr><td>红外学习期间</td><td>—</td><td>LED 以 5Hz 闪烁，提示正在等待遥控器信号</td></tr>
+      <tr><td>手动下载</td><td>按住 BOOT → 点按 RST → 松开 BOOT</td><td>进入 ROM 下载模式，可用 <code>idf.py flash</code> 烧录</td></tr>
+    </tbody>
+  </table>
+  <h3>烧录接线</h3>
+  <ul>
+    <li>USB-TTL（3.3V 电平）：TXD → J2 的 RX，RXD → J2 的 TX，GND → GND，3V3 可悬空（板子由 Type-C 供电）。</li>
+    <li>按住 BOOT，点按 RST 后松开 BOOT，执行 <code>idf.py -p COMx flash monitor</code>。</li>
+    <li>下载完成后按一次 RST 恢复正常运行。</li>
+  </ul>
+  <p class="hint">注意：GPIO0 是启动配置引脚，上电瞬间保持低电平会进入下载模式，属正常现象；运行期间长按只影响热点开关。</p>
+</section>
+
+<section class="card">
+  <h2>7. 元件清单（BOM）</h2>
+  <table>
+    <thead><tr><th>位号</th><th>名称</th><th>规格 / 型号</th><th class="mono">封装</th><th>嘉立创商城编号</th><th>数量</th><th>备注</th></tr></thead>
+    <tbody>
+      <tr><td>J1</td><td>USB Type-C 母座</td><td>6P 卧式贴片（仅供电）</td><td class="mono">SMD 6P</td><td class="mono">C456012</td><td>1</td><td>候选 TYPE-C 6P（首韩）；引脚定义需按实物复核</td></tr>
+      <tr><td>F1</td><td>自恢复保险丝</td><td>0.5A / 6V（ASMD1206-050）</td><td class="mono">1206</td><td class="mono">C135338</td><td>1</td><td>串联 VBUS；用户确认指定型号（6V 版本）</td></tr>
+      <tr><td>D1</td><td>TVS 二极管</td><td>SMAJ5.0A（单向 5V）</td><td class="mono">SMA</td><td class="mono">C113952</td><td>1</td><td>抑制插拔浪涌</td></tr>
+      <tr><td>C1 / C3</td><td>陶瓷电容</td><td>10µF / 16V X5R</td><td class="mono">0603</td><td class="mono">C109457</td><td>2</td><td>输入储能；由 0805 改为 0603</td></tr>
+      <tr><td>C2 / C5 / C7 / C11</td><td>陶瓷电容</td><td>100nF / 50V X7R</td><td class="mono">0603</td><td class="mono">C14663</td><td>4</td><td>高频去耦</td></tr>
+      <tr><td>U1</td><td>LDO</td><td>AMS1117-3.3（1A）</td><td class="mono">SOT-223</td><td class="mono">C6186</td><td>1</td><td>3.3V 主电源</td></tr>
+      <tr><td>C4</td><td>陶瓷电容</td><td>22µF / 10V X5R 低 ESR</td><td class="mono">0603</td><td class="mono">C109447</td><td>1</td><td>LDO 输出稳定；由 0805 改为 0603</td></tr>
+      <tr><td>U2</td><td>Wi-Fi 模组</td><td>ESP32-WROOM-32E-N4（4MB）</td><td class="mono">SMD-38</td><td class="mono">C701341</td><td>1</td><td>主控；4MB 版本与规格一致</td></tr>
+      <tr><td>C10</td><td>陶瓷电容</td><td>10µF / 16V X5R（替代 10V）</td><td class="mono">0603</td><td class="mono">C109457</td><td>1</td><td>紧靠模组 3V3；由 0805 改为 0603</td></tr>
+      <tr><td>R1 / R2</td><td>电阻</td><td>10kΩ ±1%</td><td class="mono">0603</td><td class="mono">C25804</td><td>2</td><td>EN / IO0 上拉</td></tr>
+      <tr><td>R9 / R10</td><td>电阻</td><td>5.1kΩ ±1%</td><td class="mono">0603</td><td class="mono">C23186</td><td>2</td><td>USB-C CC 下拉</td></tr>
+      <tr><td>C6</td><td>陶瓷电容</td><td>1µF / 16V</td><td class="mono">0603</td><td class="mono">待确认</td><td>1</td><td>EN 复位延时</td></tr>
+      <tr><td>SW1 / SW2</td><td>轻触开关</td><td>1TS002G-1300-3500-CT（侧按 7.6×3.5×3.5mm）</td><td class="mono">SMD 卧贴 7.6×3.5</td><td class="mono"><b>C255803</b></td><td>2</td><td>RST / BOOT；必须贴板边、按键面朝板外</td></tr>
+      <tr><td>U3</td><td>实时时钟</td><td>DS3231MZ+（内置晶振）</td><td class="mono">SOIC-8</td><td class="mono">C722467 / C107410</td><td>1</td><td>掉电走时</td></tr>
+      <tr><td>R3 / R4</td><td>电阻</td><td>4.7kΩ ±1%</td><td class="mono">0603</td><td class="mono">C23162</td><td>2</td><td>I2C 上拉</td></tr>
+      <tr><td>BT1</td><td>纽扣电池座</td><td>BS-12-B3AA003（适装 CR1220）</td><td class="mono">Ø12mm</td><td class="mono">C964723</td><td>1</td><td>用户确认指定型号；配合 CR1220 电池</td></tr>
+      <tr><td>U4</td><td>红外接收头</td><td>TSOP4838（38kHz）</td><td class="mono">SIP-3-2.54mm</td><td class="mono">C124647</td><td>1</td><td>解调输出</td></tr>
+      <tr><td>R5 / R8 / R6</td><td>电阻</td><td>100Ω / 1kΩ / 1kΩ ±1%</td><td class="mono">0603</td><td class="mono">C844724 / C144087 / C144087</td><td>3</td><td>限流</td></tr>
+      <tr><td>C8</td><td>陶瓷电容</td><td>4.7µF / 10V</td><td class="mono">0603</td><td class="mono">待确认</td><td>1</td><td>接收头去耦；由 0805 改为 0603</td></tr>
+      <tr><td>Q1</td><td>NPN 三极管</td><td>S8050</td><td class="mono">SOT-23</td><td class="mono">C2762211</td><td>1</td><td>红外驱动</td></tr>
+      <tr><td>R7</td><td>电阻</td><td>15Ω ±1%</td><td class="mono">0603</td><td class="mono">C22810</td><td>1</td><td>IR LED 限流；由 1206 改为 0603，额定 100mW，须复核脉冲功率</td></tr>
+      <tr><td>D2</td><td>红外发射二极管</td><td>940nm 5mm（Vishay TSAL6200）</td><td class="mono">THT 5mm</td><td class="mono">C55528</td><td>1</td><td>100mA 连续 / 1A 脉冲</td></tr>
+      <tr><td>LED1</td><td>发光二极管</td><td>绿色</td><td class="mono">0805</td><td class="mono">待确认</td><td>1</td><td>状态指示（LED 不在 0603 强制范围内）</td></tr>
+      <tr><td>J2</td><td>排针</td><td>1×4 2.54mm</td><td class="mono">THT</td><td class="mono">待确认</td><td>1</td><td>UART</td></tr>
+      <tr><td>H1–H4</td><td>安装孔</td><td>M2.5</td><td class="mono">Ø2.7mm</td><td class="mono">不适用（NPTH）</td><td>4</td><td>非金属化孔</td></tr>
+      <tr><td>C9</td><td>陶瓷电容</td><td>22µF / 10V X5R</td><td class="mono">0603</td><td class="mono">C109447</td><td>1</td><td>红外 LED 电源去耦；原 BOM 遗漏，按网表补充</td></tr>
+    </tbody>
+  </table>
+  <p class="hint">完整可导入清单见 <a href="bom.csv">bom.csv</a>（UTF-8 BOM，可直接用 Excel 打开）。</p>
+</section>
+
+<section class="card">
+  <h2>8. 网络表</h2>
+  <table>
+    <thead><tr><th>网络</th><th>连接点</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">+5V</td><td class="mono">F1.2 / D1 / C1 / C2 / U1.VIN / C3 / C9 / R7</td></tr>
+      <tr><td class="mono">+3V3</td><td class="mono">U1.VOUT / C4 / C5 / U2.3V3 / C10 / C11 / R1 / R2 / U3.VCC / R3 / R4 / C7 / R5 / J2.1</td></tr>
+      <tr><td class="mono">GND</td><td class="mono">J1 / D1 / C1–C8 / C10 / C11 / U1 / U2 / U3 / U4 / SW1 / SW2 / Q1 / LED1 / J2</td></tr>
+      <tr><td class="mono">EN</td><td class="mono">U2.EN / R1 / C6 / SW1</td></tr>
+      <tr><td class="mono">IO0</td><td class="mono">U2.IO0 / R2 / SW2</td></tr>
+      <tr><td class="mono">IO4 → IR</td><td class="mono">U2.IO4 / R6 / Q1.B / Q1.C / D2 / R7</td></tr>
+      <tr><td class="mono">IO14</td><td class="mono">U2.IO14 / U4.OUT</td></tr>
+      <tr><td class="mono">SDA / SCL</td><td class="mono">U2.IO21 / U3.SDA / R3；U2.IO22 / U3.SCL / R4</td></tr>
+      <tr><td class="mono">IO27</td><td class="mono">U2.IO27 / R8 / LED1</td></tr>
+      <tr><td class="mono">CC1 / CC2</td><td class="mono">J1.CC1 / R9；J1.CC2 / R10</td></tr>
+      <tr><td class="mono">VBAT</td><td class="mono">U3.VBAT / BT1.+</td></tr>
+    </tbody>
+  </table>
+  <p class="hint">逐引脚网表见 <a href="netlist.csv">netlist.csv</a>，可作为绘制原理图与检查连通性的依据。</p>
+</section>
+
+<section class="card">
+  <h2>9. 投板与装配检查清单</h2>
+  <ul>
+    <li>Type-C 母座 CC1/CC2 各 5.1k 下拉，确认无 5.1k 漏贴或短路。</li>
+    <li>模组天线端无铜、无走线、无器件；外壳避开金属。</li>
+    <li>AMS1117 输入输出电容贴装到位，输出实测 3.3V ±0.1V。</li>
+    <li>BOOT/SW2 与 RST/SW1 丝印清晰，按键按压手感正常。</li>
+    <li>DS3231 电池座正负极方向正确，VBAT 实测 ≥ 3.0V。</li>
+    <li>红外 LED 与接收头朝向一致，接收头前无遮挡。</li>
+    <li>下载测试：按住 BOOT → 点按 RST → 松开，可识别到串口并烧录。</li>
+    <li>功能测试：配网页面可访问 → 学习开/关码 → 定时触发 → 长按 BOOT 切换热点。</li>
+  </ul>
+</section>
+
+<footer>
+  ESP32 空调红外遥控器 · 硬件设计 Rev.A　|　原理图：schematic.svg　·　布局：layout.svg　·　BOM：bom.csv　·　网表：netlist.csv<br>
+  投板前请按实际采购的 Type-C 母座与 DS3231 型号复核引脚定义。
+</footer>
+
+</div>
+</body>
+</html>

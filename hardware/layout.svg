@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1400" height="900" viewBox="0 0 1400 900"
+     font-family="'Microsoft YaHei','PingFang SC',sans-serif">
+  <title>ESP32 空调红外遥控器 - PCB 布局方案</title>
+
+  <defs>
+    <style>
+      .bg{fill:#f7faf8}
+      .board{fill:#fbfdfc;stroke:#2f6f55;stroke-width:2.5}
+      .comp{fill:#e7f4ed;stroke:#2f9e6f;stroke-width:1.5}
+      .comp2{fill:#fff5e8;stroke:#d79a55;stroke-width:1.5}
+      .conn{fill:#e9eef4;stroke:#7b8fa8;stroke-width:1.5}
+      .keep{fill:url(#hatch);stroke:#d9b382;stroke-width:1.2;stroke-dasharray:6 5}
+      .ref{font-family:Consolas,monospace;font-size:11.5px;font-weight:700;fill:#1f2d27}
+      .val{font-size:10px;fill:#5f7369}
+      .note{font-size:11px;fill:#8a9b92}
+      .title{font-size:18px;font-weight:600;fill:#1f2d27}
+      .sub{font-size:12px;fill:#7b8f86}
+      .dim{stroke:#8a9b92;stroke-width:1;fill:none}
+      .dimtxt{font-size:11px;fill:#6f8478}
+      .pin{fill:#c2703f;font-size:10.5px;font-weight:600}
+    </style>
+    <pattern id="hatch" width="10" height="10" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="0" y2="10" stroke="#e0c39d" stroke-width="2"/>
+    </pattern>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1400" height="900"/>
+
+  <text class="title" x="40" y="40">PCB 布局方案 · 正面视图</text>
+  <text class="sub" x="40" y="64">65 × 45 mm　|　2 层板 1.6mm　|　元件面朝上，Type-C 朝下、红外朝上　|　比例 15 px / mm</text>
+
+  <!-- 板框 -->
+  <rect class="board" x="100" y="80" width="975" height="675" rx="20"/>
+
+  <!-- 天线净空区 -->
+  <rect class="keep" x="205" y="80" width="330" height="110" rx="8"/>
+
+  <!-- U2 ESP32 模组 -->
+  <rect class="comp" x="235" y="80" width="270" height="363" rx="10"/>
+  <text class="ref" x="250" y="110">U2</text>
+  <text class="val" x="250" y="128">ESP32-WROOM-32E</text>
+  <text class="val" x="250" y="145">天线端朝上（板边）</text>
+  <text class="val" x="250" y="430">模块焊盘区</text>
+
+  <!-- 复位 / BOOT 按键：C255803 卧贴侧按 7.6×3.5mm，按键面朝板外（左） -->
+  <rect class="comp2" x="105" y="530" width="114" height="52" rx="6"/>
+  <text class="ref" x="112" y="552">SW1</text>
+  <text class="val" x="112" y="569">RST / EN · C255803</text>
+  <text class="pin" x="112" y="598">按键面朝左（板外）</text>
+
+  <rect class="comp2" x="105" y="415" width="114" height="52" rx="6"/>
+  <text class="ref" x="112" y="437">SW2</text>
+  <text class="val" x="112" y="454">BOOT / IO0 · C255803</text>
+  <text class="pin" x="112" y="483">按键面朝左（板外）</text>
+
+  <!-- DS3231 与电池 -->
+  <rect class="comp" x="520" y="315" width="150" height="120" rx="8"/>
+  <text class="ref" x="534" y="345">U3</text>
+  <text class="val" x="534" y="363">DS3231MZ+</text>
+  <text class="val" x="534" y="380">SOIC-8</text>
+  <text class="val" x="534" y="397">靠近模组 I2C</text>
+
+  <circle class="comp2" cx="860" cy="310" r="90"/>
+  <circle cx="860" cy="310" r="75" fill="none" stroke="#d79a55" stroke-width="1" stroke-dasharray="4 4"/>
+  <text class="ref" x="832" y="304">BT1</text>
+  <text class="val" x="818" y="324">CR1220 电池座</text>
+  <text class="val" x="818" y="341">Ø12mm · 贴片</text>
+
+  <!-- 去耦 -->
+  <rect class="comp" x="535" y="225" width="60" height="60" rx="6"/>
+  <text class="ref" x="542" y="250">C10/C11</text>
+  <text class="val" x="542" y="268">10µF+100nF</text>
+
+  <!-- 红外接收 -->
+  <rect class="comp" x="595" y="95" width="90" height="70" rx="6"/>
+  <text class="ref" x="606" y="120">U4</text>
+  <text class="val" x="606" y="138">TSOP4838</text>
+  <text class="pin" x="606" y="156">镜头朝板外</text>
+
+  <!-- 红外发射 -->
+  <rect class="comp" x="760" y="95" width="75" height="75" rx="6"/>
+  <text class="ref" x="776" y="122">D2</text>
+  <text class="val" x="774" y="140">940nm IR</text>
+  <text class="pin" x="774" y="158">朝板外</text>
+
+  <rect class="comp" x="707" y="95" width="45" height="45" rx="6"/>
+  <text class="ref" x="712" y="122">C9</text>
+
+  <rect class="comp" x="865" y="80" width="135" height="67" rx="6"/>
+  <text class="ref" x="878" y="106">Q1 / R6 / R7</text>
+  <text class="val" x="878" y="124">S8050 + 1k + 15Ω</text>
+
+  <!-- 电源部分 -->
+  <rect class="conn" x="895" y="590" width="150" height="75" rx="8"/>
+  <text class="ref" x="908" y="616">J1</text>
+  <text class="val" x="908" y="634">USB-C 6P 供电</text>
+  <text class="pin" x="908" y="653">板边居中贴装</text>
+
+  <rect class="comp" x="895" y="490" width="150" height="80" rx="8"/>
+  <text class="ref" x="908" y="516">F1 / D1 / C1-C3</text>
+  <text class="val" x="908" y="534">输入保护与储能</text>
+  <text class="val" x="908" y="551">紧靠 Type-C 摆放</text>
+
+  <rect class="comp" x="820" y="370" width="105" height="90" rx="8"/>
+  <text class="ref" x="833" y="398">U1</text>
+  <text class="val" x="833" y="416">AMS1117-3.3</text>
+  <text class="val" x="833" y="434">C4 / C5 就近</text>
+  <text class="val" x="833" y="451">散热铜皮加大</text>
+
+  <!-- 串口 -->
+  <rect class="conn" x="700" y="650" width="165" height="60" rx="8"/>
+  <text class="ref" x="714" y="674">J2</text>
+  <text class="val" x="714" y="692">UART 1×4 排针</text>
+
+  <!-- 状态灯 -->
+  <rect class="comp" x="520" y="620" width="45" height="45" rx="6"/>
+  <text class="ref" x="525" y="640">LED1</text>
+  <text class="val" x="523" y="656">R8 1k</text>
+
+  <!-- 安装孔 -->
+  <circle cx="145" cy="710" r="18" fill="#ffffff" stroke="#8a9b92" stroke-width="1.5"/>
+  <circle cx="145" cy="125" r="18" fill="#ffffff" stroke="#8a9b92" stroke-width="1.5"/>
+  <circle cx="1030" cy="125" r="18" fill="#ffffff" stroke="#8a9b92" stroke-width="1.5"/>
+  <circle cx="1030" cy="710" r="18" fill="#ffffff" stroke="#8a9b92" stroke-width="1.5"/>
+  <text class="dimtxt" x="122" y="748">M2.5 ×4</text>
+
+  <!-- 尺寸标注 -->
+  <path class="dim" d="M100 785 H1075 M100 778 V792 M1075 778 V792"/>
+  <text class="dimtxt" x="570" y="804" text-anchor="middle">65 mm</text>
+  <path class="dim" d="M1105 80 V755 M1098 80 H1112 M1098 755 H1112"/>
+  <text class="dimtxt" x="1120" y="422">45 mm</text>
+
+  <!-- 说明面板 -->
+  <rect x="1140" y="80" width="235" height="420" rx="12" fill="#ffffff" stroke="#dfeae4" stroke-width="1.5"/>
+  <text class="ref" x="1156" y="108">布局与布线要点</text>
+  <text class="note" x="1156" y="134">1. 天线端伸出板边，正下方及</text>
+  <text class="note" x="1156" y="152">    前方 15mm 内不铺铜不走线。</text>
+  <text class="note" x="1156" y="176">2. SW1/SW2=C255803 卧贴侧按，</text>
+  <text class="note" x="1156" y="194">    按键面朝板边；Type-C/IR 亦贴边。</text>
+  <text class="note" x="1156" y="218">3. LDO 靠近 Type-C，输入输出</text>
+  <text class="note" x="1156" y="236">    电容紧贴引脚，散热铜皮加大。</text>
+  <text class="note" x="1156" y="260">4. IR LED 脉冲走线 ≥1.0mm，</text>
+  <text class="note" x="1156" y="278">    与接收头保持距离并避免并行。</text>
+  <text class="note" x="1156" y="302">5. 5V / 3V3 主干 ≥0.8mm，</text>
+  <text class="note" x="1156" y="320">    GND 大面积铺铜、多打过孔。</text>
+  <text class="note" x="1156" y="344">6. DS3231 电池座下方走线加</text>
+  <text class="note" x="1156" y="362">    阻焊开窗隔离，防短路。</text>
+  <text class="note" x="1156" y="386">7. I2C 走线短且等长，4.7k 上拉</text>
+  <text class="note" x="1156" y="404">    靠近 U3 放置。</text>
+  <text class="note" x="1156" y="428">8. 红外接收头与 LDO、5V 走线</text>
+  <text class="note" x="1156" y="446">    保持 ≥5mm，避免载波干扰。</text>
+
+  <!-- 图例 -->
+  <rect x="1140" y="520" width="235" height="180" rx="12" fill="#ffffff" stroke="#dfeae4" stroke-width="1.5"/>
+  <text class="ref" x="1156" y="548">图例</text>
+  <rect class="comp" x="1156" y="562" width="28" height="16" rx="3"/>
+  <text class="note" x="1194" y="575">功能元件（正面）</text>
+  <rect class="comp2" x="1156" y="590" width="28" height="16" rx="3"/>
+  <text class="note" x="1194" y="603">机电 / 电池件</text>
+  <rect class="conn" x="1156" y="618" width="28" height="16" rx="3"/>
+  <text class="note" x="1194" y="631">连接器</text>
+  <rect class="keep" x="1156" y="646" width="28" height="16" rx="3"/>
+  <text class="note" x="1194" y="659">天线净空 / 禁布区</text>
+
+  <text class="note" x="40" y="846">工艺建议：FR-4，2 层，1.6mm，1oz 铜，沉金（IR 焊盘与电池座更耐用）；最小线宽/间距 6/6 mil。</text>
+  <text class="note" x="40" y="866">外壳：建议红外 LED 与接收头同侧开窗，接收头前加透明亚克力或红色滤光片；Type-C 与两按键对应开孔。</text>
+</svg>
