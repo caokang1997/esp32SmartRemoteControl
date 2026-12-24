@@ -56,9 +56,9 @@ void app_main(void)
     }
     time_keeper_init();
 
-    /* 4. 热点与配置页面 */
-    ESP_ERROR_CHECK(wifi_ap_start());
-    ESP_ERROR_CHECK(web_server_start());
+    /* 4. 热点与配置页面: 上电默认不开启, 需要时长按 BOOT 键开启 */
+    ESP_LOGI(TAG, "热点默认关闭, 长按 BOOT 键 %d 秒可开启热点与配置页面",
+             APP_BOOT_LONG_PRESS_MS / 1000);
 
     /* 5. 定时调度 */
     ESP_ERROR_CHECK(sched_task_start());
@@ -66,12 +66,4 @@ void app_main(void)
     /* 6. BOOT 长按切换热点 + 状态灯 */
     ESP_ERROR_CHECK(button_monitor_start(on_boot_long_press));
     ESP_ERROR_CHECK(status_led_start());
-
-    char ssid[33] = {0};
-    char ip[16] = {0};
-    uint8_t clients = 0;
-    wifi_ap_get_info(ssid, sizeof(ssid), ip, sizeof(ip), &clients);
-    ESP_LOGI(TAG, "使用方式: 手机连接热点 \"%s\"(密码 %s), 浏览器打开 http://%s",
-             ssid, APP_AP_PASSWORD, ip);
-    ESP_LOGI(TAG, "运行中长按 BOOT 键 %d 秒可关闭/开启热点", APP_BOOT_LONG_PRESS_MS / 1000);
 }
