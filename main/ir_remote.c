@@ -138,38 +138,73 @@ static void ir_learn_task(void *arg)
         return;
     }
 
-    xQueueReset(s_rx_queue);
-
     const rmt_receive_config_t rx_cfg = {
         .signal_range_min_ns = 1000,      /* 滤除 1us 以内的毛刺 */
         .signal_range_max_ns = 30000000,  /* 30ms 无跳变则认为一帧结束 */
     };
 
-    esp_err_t err = rmt_receive(s_rx_chan, s_rx_symbols,
-                                IR_RX_SYMBOL_COUNT * sizeof(rmt_symbol_word_t), &rx_cfg);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "启动接收失败: %s", esp_err_to_name(err));
-        learn_status_set(IR_LEARN_FAILED, "启动红外接收失败");
-        free(durations);
-        vTaskDelete(NULL);
-        return;
-    }
-
     ESP_LOGI(TAG, "开始学习%s, 等待信号...", cfg_code_name(id));
 
-    rmt_rx_done_event_data_t event;
-    if (xQueueReceive(s_rx_queue, &event, pdMS_TO_TICKS(APP_IR_LEARN_TIMEOUT_MS)) != pdTRUE) {
-        ir_rx_abort();
-        ESP_LOGW(TAG, "学习超时");
-        learn_status_set(IR_LEARN_FAILED, "等待超时, 未检测到遥控器信号");
+    /* RMT RX 每触发一次 recv_done 就会关闭接收引擎, 必须重新调用 rmt_receive()。
+     * 空闲超过 30ms 会先产生一个只有空闲电平的空帧, 需忽略并继续等待按键。 */
+    const TickType_t start_tick = xTaskGetTickCount();
+    const TickType_t total_ticks = pdMS_TO_TICKS(APP_IR_LEARN_TIMEOUT_MS);
+    esp_err_t err = ESP_OK;
+    size_t count = 0;
+    size_t max_symbols = 0;
+    bool got_frame = false;
+
+    for (;;) {
+        TickType_t elapsed = xTaskGetTickCount() - start_tick;
+        if (elapsed >= total_ticks) {
+            ir_rx_abort();
+            err = ESP_ERR_TIMEOUT;
+            break;
+        }
+
+        xQueueReset(s_rx_queue);
+        err = rmt_receive(s_rx_chan, s_rx_symbols,
+                          IR_RX_SYMBOL_COUNT * sizeof(rmt_symbol_word_t), &rx_cfg);
+        if (err != ESP_OK) {
+            break;
+        }
+
+        rmt_rx_done_event_data_t event;
+        if (xQueueReceive(s_rx_queue, &event, total_ticks - elapsed) != pdTRUE) {
+            ir_rx_abort();
+            err = ESP_ERR_TIMEOUT;
+            break;
+        }
+
+        if (event.num_symbols > max_symbols) {
+            max_symbols = event.num_symbols;
+        }
+        count = symbols_to_durations(event.received_symbols, event.num_symbols,
+                                     durations, APP_IR_MAX_DURATIONS);
+        if (count >= APP_IR_MIN_DURATIONS) {
+            got_frame = true;
+            break;
+        }
+        ESP_LOGD(TAG, "忽略空闲/无效帧: %u symbols, %u 段",
+                 (unsigned)event.num_symbols, (unsigned)count);
+    }
+
+    if (err != ESP_OK) {
+        if (err == ESP_ERR_TIMEOUT) {
+            ESP_LOGW(TAG, "学习超时, 期间最多捕获 %u symbols", (unsigned)max_symbols);
+            learn_status_set(IR_LEARN_FAILED, max_symbols > 1
+                             ? "信号太弱或载波不匹配, 请靠近重试"
+                             : "等待超时, 未检测到遥控器信号");
+        } else {
+            ESP_LOGE(TAG, "启动接收失败: %s", esp_err_to_name(err));
+            learn_status_set(IR_LEARN_FAILED, "启动红外接收失败");
+        }
         free(durations);
         vTaskDelete(NULL);
         return;
     }
 
-    size_t count = symbols_to_durations(s_rx_symbols, event.num_symbols,
-                                        durations, APP_IR_MAX_DURATIONS);
-    if (count < APP_IR_MIN_DURATIONS) {
+    if (!got_frame || count < APP_IR_MIN_DURATIONS) {
         ESP_LOGW(TAG, "信号段数不足: %u", (unsigned)count);
         learn_status_set(IR_LEARN_FAILED, "信号过短或无法识别, 请靠近设备重试");
         free(durations);
