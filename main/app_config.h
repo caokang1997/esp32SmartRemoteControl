@@ -15,7 +15,7 @@
 #define APP_PIN_IR_TX               4    /* 红外发射 LED(经三极管驱动) */
 #define APP_PIN_IR_RX               14   /* 红外接收头(TSOP/HS0038 类, 输出低有效) */
 #define APP_IR_CARRIER_HZ           38000
-#define APP_IR_MAX_DURATIONS        400  /* 单路编码最多保存的电平段数 */
+#define APP_IR_MAX_DURATIONS        600  /* 单路编码最多保存的电平段数(容纳双段/多帧整组) */
 #define APP_IR_MIN_DURATIONS        8    /* 少于该段数视为无效信号 */
 #define APP_IR_LEARN_TIMEOUT_MS     20000
 #define APP_IR_TX_TIMEOUT_MS        2000

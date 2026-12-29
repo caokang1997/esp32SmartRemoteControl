@@ -31,7 +31,7 @@ static const char *TAG = "ir";
 
 #define IR_MIN_TICK_US      8        /* 过短的电平无意义, 发射时钳制 */
 #define IR_MAX_TICK_US      30000    /* RMT 15bit @1MHz 上限 32767us */
-#define IR_FRAME_GAP_US     30000    /* 30ms 无跳变则认为一帧结束 */
+#define IR_FRAME_GAP_US     100000   /* 100ms 无跳变才认为整组信号结束(容纳双段/多帧) */
 #define IR_RX_MAX_EDGES     (APP_IR_MAX_DURATIONS + 4)
 
 static rmt_channel_handle_t s_tx_chan;
@@ -223,7 +223,7 @@ esp_err_t ir_remote_init(void)
 
     const rmt_carrier_config_t carrier_cfg = {
         .frequency_hz = APP_IR_CARRIER_HZ,
-        .duty_cycle = 0.33f,
+        .duty_cycle = 0.50f, /* 格力参考实现用 50% 占空比 */
         .flags.polarity_active_low = false,
     };
     ESP_ERROR_CHECK(rmt_apply_carrier(s_tx_chan, &carrier_cfg));
