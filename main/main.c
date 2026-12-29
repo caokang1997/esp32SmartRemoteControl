@@ -2,7 +2,11 @@
  * @file main.c
  * @brief 程序入口: 按依赖顺序初始化各功能模块
  */
+#include <stdint.h>
+
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 #include "app_config.h"
 #include "button_monitor.h"
@@ -40,6 +44,36 @@ static void on_boot_long_press(void)
     }
 }
 
+/** 发射任务: 异步执行, 避免连发多帧阻塞按键监测任务 */
+static void ir_send_task(void *arg)
+{
+    const ir_code_id_t id = (ir_code_id_t)(uintptr_t)arg;
+    esp_err_t err = ir_remote_send(id);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "按键触发发射%s失败: %s", cfg_code_name(id), esp_err_to_name(err));
+    }
+    vTaskDelete(NULL);
+}
+
+static void trigger_send(ir_code_id_t id)
+{
+    if (xTaskCreate(ir_send_task, "ir_key_tx", 3072, (void *)(uintptr_t)id, 5, NULL) != pdPASS) {
+        ESP_LOGW(TAG, "创建发射任务失败");
+    }
+}
+
+static void on_boot_single_click(void)
+{
+    ESP_LOGI(TAG, "BOOT 单击: 发射开机码");
+    trigger_send(IR_CODE_ON);
+}
+
+static void on_boot_double_click(void)
+{
+    ESP_LOGI(TAG, "BOOT 双击: 发射关机码");
+    trigger_send(IR_CODE_OFF);
+}
+
 void app_main(void)
 {
     ESP_LOGI(TAG, "========== ESP32 空调红外遥控器 ==========");
@@ -63,7 +97,12 @@ void app_main(void)
     /* 5. 定时调度 */
     ESP_ERROR_CHECK(sched_task_start());
 
-    /* 6. BOOT 长按切换热点 + 状态灯 */
-    ESP_ERROR_CHECK(button_monitor_start(on_boot_long_press));
+    /* 6. BOOT 单击开机 / 双击关机 / 长按切换热点 + 状态灯 */
+    const boot_button_cbs_t btn_cbs = {
+        .single_click = on_boot_single_click,
+        .double_click = on_boot_double_click,
+        .long_press   = on_boot_long_press,
+    };
+    ESP_ERROR_CHECK(button_monitor_start(&btn_cbs));
     ESP_ERROR_CHECK(status_led_start());
 }

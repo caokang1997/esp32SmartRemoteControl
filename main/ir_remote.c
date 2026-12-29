@@ -3,10 +3,11 @@
  * @brief 红外发射与学习实现
  *
  * 设计要点:
- * 1. 收发共用 1MHz 分辨率, 1 tick = 1us, 直接以 us 存盘, 与协议无关;
+ * 1. 收发共用 1us 分辨率, 直接以 us 存盘, 与协议无关;
  * 2. 学习过程放在独立任务中执行, HTTP 请求不会被阻塞;
- * 3. RX 通道开启 invert_in, 把接收头的低有效脉冲转换为 RMT 的高电平 mark;
- * 4. 发送前对时长做上下限钳制, 避免超出 RMT 15bit 计数器范围。
+ * 3. 接收采用 GPIO 双边沿中断 + esp_timer 微秒时间戳, 绕开 ESP32 RMT RX
+ *    硬件仅 64-symbol(128 段) 内存上限的限制, 可完整捕获空调长帧;
+ * 4. 发送用 RMT TX + 38kHz 载波按学习到的电平序列回放, 发送前钳制时长。
  */
 #include "ir_remote.h"
 
@@ -14,45 +15,54 @@
 #include <string.h>
 
 #include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
-#include "esp_heap_caps.h"
+#include "esp_attr.h"
+#include "esp_bit_defs.h"
+#include "esp_intr_alloc.h"
 #include "esp_log.h"
-#include "driver/rmt_rx.h"
+#include "esp_timer.h"
+#include "driver/gpio.h"
 #include "driver/rmt_tx.h"
 
 #include "app_config.h"
 
 static const char *TAG = "ir";
 
-#define IR_RX_SYMBOL_COUNT  512      /* 可保存 1024 段电平, 足够覆盖空调长帧 */
-#define IR_RX_QUEUE_LEN     4
 #define IR_MIN_TICK_US      8        /* 过短的电平无意义, 发射时钳制 */
 #define IR_MAX_TICK_US      30000    /* RMT 15bit @1MHz 上限 32767us */
+#define IR_FRAME_GAP_US     30000    /* 30ms 无跳变则认为一帧结束 */
+#define IR_RX_MAX_EDGES     (APP_IR_MAX_DURATIONS + 4)
 
 static rmt_channel_handle_t s_tx_chan;
-static rmt_channel_handle_t s_rx_chan;
 static rmt_encoder_handle_t s_copy_encoder;
 static SemaphoreHandle_t    s_tx_lock;
 static SemaphoreHandle_t    s_status_lock;
-static QueueHandle_t        s_rx_queue;
-static rmt_symbol_word_t   *s_rx_symbols;
+
+/* 边沿时间戳: 仅在 ISR 中追加写入, 学习任务读取 */
+static volatile int64_t  s_edge_ts[IR_RX_MAX_EDGES];
+static volatile uint32_t s_edge_count;
+static volatile bool     s_rx_overflow;
 
 static ir_learn_status_t s_learn;
 static bool              s_learning;
 
 /* ------------------------- 接收中断回调 ------------------------- */
 
-static bool IRAM_ATTR ir_rx_done_cb(rmt_channel_handle_t chan,
-                                    const rmt_rx_done_event_data_t *edata,
-                                    void *user_ctx)
+static void IRAM_ATTR ir_rx_gpio_isr(void *arg)
 {
-    (void)chan;
-    (void)user_ctx;
-    BaseType_t high_task_woken = pdFALSE;
-    xQueueSendFromISR(s_rx_queue, edata, &high_task_woken);
-    return high_task_woken == pdTRUE;
+    (void)arg;
+    const int64_t now = esp_timer_get_time();
+    const uint32_t idx = s_edge_count;
+    if (idx >= IR_RX_MAX_EDGES) {
+        s_rx_overflow = true;
+        return;
+    }
+    if (idx > 0 && (now - s_edge_ts[idx - 1]) < IR_MIN_TICK_US) {
+        return; /* 滤除毛刺 */
+    }
+    s_edge_ts[idx] = now;
+    s_edge_count = idx + 1;
 }
 
 /* ------------------------- 内部工具 ------------------------- */
@@ -70,47 +80,27 @@ static void learn_status_set(ir_learn_state_t state, const char *message)
     xSemaphoreGive(s_status_lock);
 }
 
-/** 停止当前接收任务, 用于学习超时后复位通道 */
-static void ir_rx_abort(void)
-{
-    if (rmt_disable(s_rx_chan) == ESP_OK) {
-        rmt_enable(s_rx_chan);
-    }
-    xQueueReset(s_rx_queue);
-}
-
 /**
- * @brief 把 RMT 符号序列转换为交替的 us 时长
+ * @brief 把相邻边沿的时间差转换为交替的 us 时长, 从 mark 开始
  *
- * RMT 每个符号包含两段电平, 接收头空闲时为低电平(反相后),
- * 因此需要跳过第一个 mark 之前的空闲段。
+ * TSOP4838 输出低有效, 空闲为高, 第一个边沿必是下降沿(mark 开始),
+ * 因此第 0 段就是 mark, 与 ir_code_t 的定义一致, 无需丢弃起始空闲段。
  */
-static size_t symbols_to_durations(const rmt_symbol_word_t *symbols, size_t num_symbols,
-                                   uint16_t *out, size_t out_max)
+static size_t edges_to_durations(uint32_t num_edges, uint16_t *out, size_t out_max)
 {
+    if (num_edges < 2) {
+        return 0;
+    }
     size_t count = 0;
-    bool started = false;
-
-    for (size_t i = 0; i < num_symbols && count < out_max; i++) {
-        const uint32_t duration[2] = {symbols[i].duration0, symbols[i].duration1};
-        const bool level[2] = {symbols[i].level0 != 0, symbols[i].level1 != 0};
-
-        for (int k = 0; k < 2 && count < out_max; k++) {
-            if (duration[k] == 0) {
-                continue;
-            }
-            if (!started) {
-                if (!level[k]) {
-                    continue; /* 丢弃起始空闲段 */
-                }
-                started = true;
-            }
-            uint32_t us = duration[k];
-            if (us > IR_MAX_TICK_US) {
-                us = IR_MAX_TICK_US;
-            }
-            out[count++] = (uint16_t)us;
+    for (uint32_t i = 1; i < num_edges && count < out_max; i++) {
+        int64_t diff = s_edge_ts[i] - s_edge_ts[i - 1];
+        if (diff < IR_MIN_TICK_US) {
+            diff = IR_MIN_TICK_US;
         }
+        if (diff > IR_MAX_TICK_US) {
+            diff = IR_MAX_TICK_US;
+        }
+        out[count++] = (uint16_t)diff;
     }
     return count;
 }
@@ -138,81 +128,52 @@ static void ir_learn_task(void *arg)
         return;
     }
 
-    const rmt_receive_config_t rx_cfg = {
-        .signal_range_min_ns = 1000,      /* 滤除 1us 以内的毛刺 */
-        .signal_range_max_ns = 30000000,  /* 30ms 无跳变则认为一帧结束 */
-    };
+    gpio_intr_disable((gpio_num_t)APP_PIN_IR_RX);
+    s_edge_count = 0;
+    s_rx_overflow = false;
+    gpio_intr_enable((gpio_num_t)APP_PIN_IR_RX);
 
     ESP_LOGI(TAG, "开始学习%s, 等待信号...", cfg_code_name(id));
 
-    /* RMT RX 每触发一次 recv_done 就会关闭接收引擎, 必须重新调用 rmt_receive()。
-     * 空闲超过 30ms 会先产生一个只有空闲电平的空帧, 需忽略并继续等待按键。 */
     const TickType_t start_tick = xTaskGetTickCount();
     const TickType_t total_ticks = pdMS_TO_TICKS(APP_IR_LEARN_TIMEOUT_MS);
-    esp_err_t err = ESP_OK;
-    size_t count = 0;
-    size_t max_symbols = 0;
-    bool got_frame = false;
+    uint32_t num_edges = 0;
+    bool overflow = false;
 
     for (;;) {
-        TickType_t elapsed = xTaskGetTickCount() - start_tick;
-        if (elapsed >= total_ticks) {
-            ir_rx_abort();
-            err = ESP_ERR_TIMEOUT;
+        vTaskDelay(pdMS_TO_TICKS(1));
+        const uint32_t cnt = s_edge_count;
+        overflow = s_rx_overflow;
+        if (cnt > 0) {
+            const int64_t last_us = s_edge_ts[cnt - 1];
+            if (overflow || (esp_timer_get_time() - last_us) >= IR_FRAME_GAP_US) {
+                num_edges = cnt;
+                break;
+            }
+        }
+        if ((xTaskGetTickCount() - start_tick) >= total_ticks) {
+            num_edges = cnt;
             break;
         }
-
-        xQueueReset(s_rx_queue);
-        err = rmt_receive(s_rx_chan, s_rx_symbols,
-                          IR_RX_SYMBOL_COUNT * sizeof(rmt_symbol_word_t), &rx_cfg);
-        if (err != ESP_OK) {
-            break;
-        }
-
-        rmt_rx_done_event_data_t event;
-        if (xQueueReceive(s_rx_queue, &event, total_ticks - elapsed) != pdTRUE) {
-            ir_rx_abort();
-            err = ESP_ERR_TIMEOUT;
-            break;
-        }
-
-        if (event.num_symbols > max_symbols) {
-            max_symbols = event.num_symbols;
-        }
-        count = symbols_to_durations(event.received_symbols, event.num_symbols,
-                                     durations, APP_IR_MAX_DURATIONS);
-        if (count >= APP_IR_MIN_DURATIONS) {
-            got_frame = true;
-            break;
-        }
-        ESP_LOGD(TAG, "忽略空闲/无效帧: %u symbols, %u 段",
-                 (unsigned)event.num_symbols, (unsigned)count);
     }
 
-    if (err != ESP_OK) {
-        if (err == ESP_ERR_TIMEOUT) {
-            ESP_LOGW(TAG, "学习超时, 期间最多捕获 %u symbols", (unsigned)max_symbols);
-            learn_status_set(IR_LEARN_FAILED, max_symbols > 1
-                             ? "信号太弱或载波不匹配, 请靠近重试"
-                             : "等待超时, 未检测到遥控器信号");
-        } else {
-            ESP_LOGE(TAG, "启动接收失败: %s", esp_err_to_name(err));
-            learn_status_set(IR_LEARN_FAILED, "启动红外接收失败");
-        }
-        free(durations);
-        vTaskDelete(NULL);
-        return;
-    }
+    gpio_intr_disable((gpio_num_t)APP_PIN_IR_RX);
 
-    if (!got_frame || count < APP_IR_MIN_DURATIONS) {
+    const size_t count = edges_to_durations(num_edges, durations, APP_IR_MAX_DURATIONS);
+    ESP_LOGI(TAG, "捕获 %u 个边沿, 得到 %u 段电平%s",
+             (unsigned)num_edges, (unsigned)count, overflow ? " (缓冲溢出)" : "");
+
+    if (count < APP_IR_MIN_DURATIONS) {
         ESP_LOGW(TAG, "信号段数不足: %u", (unsigned)count);
-        learn_status_set(IR_LEARN_FAILED, "信号过短或无法识别, 请靠近设备重试");
+        learn_status_set(IR_LEARN_FAILED, num_edges > 1
+                         ? "信号太弱或载波不匹配, 请靠近重试"
+                         : "等待超时, 未检测到遥控器信号");
         free(durations);
         vTaskDelete(NULL);
         return;
     }
 
-    err = cfg_store_set_code(id, durations, (uint16_t)count);
+    esp_err_t err = cfg_store_set_code(id, durations, (uint16_t)count);
     free(durations);
 
     if (err != ESP_OK) {
@@ -239,17 +200,6 @@ esp_err_t ir_remote_init(void)
     s_tx_lock = xSemaphoreCreateMutex();
     s_status_lock = xSemaphoreCreateMutex();
     if (s_tx_lock == NULL || s_status_lock == NULL) {
-        return ESP_ERR_NO_MEM;
-    }
-
-    s_rx_queue = xQueueCreate(IR_RX_QUEUE_LEN, sizeof(rmt_rx_done_event_data_t));
-    if (s_rx_queue == NULL) {
-        return ESP_ERR_NO_MEM;
-    }
-
-    s_rx_symbols = heap_caps_calloc(IR_RX_SYMBOL_COUNT, sizeof(rmt_symbol_word_t),
-                                    MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    if (s_rx_symbols == NULL) {
         return ESP_ERR_NO_MEM;
     }
 
@@ -286,25 +236,30 @@ esp_err_t ir_remote_init(void)
     }
     ESP_ERROR_CHECK(rmt_enable(s_tx_chan));
 
-    /* ---- 接收通道: 反相输入, 硬件不做解调(接收头已解调) ---- */
-    const rmt_rx_channel_config_t rx_cfg = {
-        .gpio_num = (gpio_num_t)APP_PIN_IR_RX,
-        .clk_src = RMT_CLK_SRC_DEFAULT,
-        .resolution_hz = 1000000,
-        .mem_block_symbols = 64,
-        .flags.invert_in = true,
+    /* ---- 接收: GPIO 双边沿中断 + 微秒时间戳 ---- */
+    const gpio_config_t rx_gpio_cfg = {
+        .pin_bit_mask = BIT64(APP_PIN_IR_RX),
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_ENABLE, /* TSOP4838 开漏输出, 内部上拉兜底 */
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_ANYEDGE,
     };
-    err = rmt_new_rx_channel(&rx_cfg, &s_rx_chan);
+    err = gpio_config(&rx_gpio_cfg);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "创建 RMT 接收通道失败: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "配置接收 GPIO 失败: %s", esp_err_to_name(err));
         return err;
     }
-
-    const rmt_rx_event_callbacks_t rx_cbs = {
-        .on_recv_done = ir_rx_done_cb,
-    };
-    ESP_ERROR_CHECK(rmt_rx_register_event_callbacks(s_rx_chan, &rx_cbs, NULL));
-    ESP_ERROR_CHECK(rmt_enable(s_rx_chan));
+    err = gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        ESP_LOGE(TAG, "安装 GPIO 中断服务失败: %s", esp_err_to_name(err));
+        return err;
+    }
+    err = gpio_isr_handler_add((gpio_num_t)APP_PIN_IR_RX, ir_rx_gpio_isr, NULL);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "注册接收中断失败: %s", esp_err_to_name(err));
+        return err;
+    }
+    gpio_intr_disable((gpio_num_t)APP_PIN_IR_RX); /* 仅学习期间开启 */
 
     ESP_LOGI(TAG, "红外模块就绪: TX=GPIO%d, RX=GPIO%d, 载波=%dHz",
              APP_PIN_IR_TX, APP_PIN_IR_RX, APP_IR_CARRIER_HZ);
@@ -328,6 +283,7 @@ esp_err_t ir_remote_send(ir_code_id_t id)
         free(cfg);
         return ESP_ERR_NOT_FOUND;
     }
+    const uint16_t tx_count = code->count;
 
     const size_t symbol_count = (code->count + 1) / 2;
     rmt_symbol_word_t *symbols = malloc(sizeof(rmt_symbol_word_t) * symbol_count);
@@ -351,14 +307,48 @@ esp_err_t ir_remote_send(ir_code_id_t id)
     }
     free(cfg);
 
-    xSemaphoreTake(s_tx_lock, portMAX_DELAY);
+    /* 环回诊断: 未处于学习状态时, 发射期间临时监听接收头, 用于核对发射波形 */
+    bool loopback = false;
+    xSemaphoreTake(s_status_lock, portMAX_DELAY);
+    if (!s_learning) {
+        loopback = true;
+    }
+    xSemaphoreGive(s_status_lock);
+
     const rmt_transmit_config_t tx_cfg = {
         .loop_count = 1,
     };
-    esp_err_t err = rmt_transmit(s_tx_chan, s_copy_encoder, symbols,
-                                 symbol_count * sizeof(rmt_symbol_word_t), &tx_cfg);
-    if (err == ESP_OK) {
-        err = rmt_tx_wait_all_done(s_tx_chan, APP_IR_TX_TIMEOUT_MS);
+    esp_err_t err = ESP_OK;
+    xSemaphoreTake(s_tx_lock, portMAX_DELAY);
+    for (int frame = 0; frame < APP_IR_TX_REPEAT; frame++) {
+        /* 环回诊断只看第一帧, 避免多帧累加超过边沿缓冲 */
+        const bool listen = loopback && (frame == 0);
+        if (listen) {
+            gpio_intr_disable((gpio_num_t)APP_PIN_IR_RX);
+            s_edge_count = 0;
+            s_rx_overflow = false;
+            gpio_intr_enable((gpio_num_t)APP_PIN_IR_RX);
+        }
+
+        err = rmt_transmit(s_tx_chan, s_copy_encoder, symbols,
+                           symbol_count * sizeof(rmt_symbol_word_t), &tx_cfg);
+        if (err == ESP_OK) {
+            err = rmt_tx_wait_all_done(s_tx_chan, APP_IR_TX_TIMEOUT_MS);
+        }
+        if (err != ESP_OK) {
+            break;
+        }
+
+        if (listen) {
+            vTaskDelay(pdMS_TO_TICKS(35)); /* 等待该帧的结束空隙 */
+            gpio_intr_disable((gpio_num_t)APP_PIN_IR_RX);
+            ESP_LOGI(TAG, "环回诊断: 发射 %u 段, 接收头捕获 %u 边沿%s (需将发射管对准接收头)",
+                     (unsigned)tx_count, (unsigned)s_edge_count,
+                     s_rx_overflow ? " [溢出]" : "");
+        }
+        if (frame + 1 < APP_IR_TX_REPEAT) {
+            vTaskDelay(pdMS_TO_TICKS(APP_IR_TX_REPEAT_GAP_MS));
+        }
     }
     xSemaphoreGive(s_tx_lock);
 
@@ -366,6 +356,9 @@ esp_err_t ir_remote_send(ir_code_id_t id)
 
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "发射%s失败: %s", cfg_code_name(id), esp_err_to_name(err));
+    } else {
+        ESP_LOGI(TAG, "发射%s完成: %u 段 x%d", cfg_code_name(id),
+                 (unsigned)tx_count, APP_IR_TX_REPEAT);
     }
     return err;
 }

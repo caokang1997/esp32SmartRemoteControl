@@ -19,6 +19,8 @@
 #define APP_IR_MIN_DURATIONS        8    /* 少于该段数视为无效信号 */
 #define APP_IR_LEARN_TIMEOUT_MS     20000
 #define APP_IR_TX_TIMEOUT_MS        2000
+#define APP_IR_TX_REPEAT            3    /* 一次发射连发的帧数, 匹配空调遥控器连发行为 */
+#define APP_IR_TX_REPEAT_GAP_MS     40   /* 连发帧间隔(ms) */
 
 /* ---------------- I2C / RTC ---------------- */
 #define APP_I2C_PORT                0
@@ -29,8 +31,9 @@
 #define APP_RTC_VALID_YEAR          2024 /* 早于该年份视为时间未校准 */
 
 /* ---------------- 按键与状态指示 ---------------- */
-#define APP_PIN_BOOT_BTN            0    /* BOOT 按键(GPIO0, 低有效), 运行中长按切换热点 */
+#define APP_PIN_BOOT_BTN            0    /* BOOT 按键(GPIO0, 低有效), 单击/双击发射, 长按切换热点 */
 #define APP_BOOT_LONG_PRESS_MS      5000 /* 长按判定时间 */
+#define APP_BOOT_DOUBLE_CLICK_MS    350  /* 双击判定窗口(ms) */
 #define APP_PIN_STATUS_LED          27   /* 状态灯: 热点开启常亮, 红外学习时闪烁 */
 
 /* ---------------- Wi-Fi 热点 ---------------- */
